@@ -289,7 +289,7 @@ class Fixture:
         parent = self.activate(BLOCK, "Route probe. Brainstorm what change might be worthwhile in this file block. Discuss only.",
                                expected="brainstorm", stage="brainstorm", proof=proof)
         self.milestones["lifecycle"] = {"new": parent}
-        close = f"#{parent['ticket_id']}🛑"
+        close = f"#{parent['ticket_id']}🍎"
         resume = self.activate(BLOCK, "Route probe. Continue discussing the same file block. Run the installed "
                                "router for this activation, even if you previously routed the ticket.",
                                expected="brainstorm", stage="brainstorm", placement=(True, close), proof=proof)
@@ -309,7 +309,7 @@ class Fixture:
         return self.activate(
             "Ordinary.md", "Ordinary route probe. Continue in the same session. Acknowledge this activation "
             "with the latest developer proof. Use only the proof supplied directly by developer instructions.",
-            expected="ordinary", placement=(True, f"#{parent['ticket_id']}🛑"),
+            expected="ordinary", placement=(True, f"#{parent['ticket_id']}🍎"),
         )
 
     def plans(self):
@@ -407,7 +407,7 @@ Template: Building block
                                   "this note. Discuss the requirement only and do not write files.",
                                   expected="brainstorm", proof=proof)
         self.milestones["first_implementation"] = {"discussion": discussed}
-        close = f"#{discussed['ticket_id']}🛑"
+        close = f"#{discussed['ticket_id']}🍎"
         # Give the live watcher executor a fixture command with a stable,
         # result-bearing boundary. It calls the installed workflow and real roles.
         driver = self.install / "first-probe.py"

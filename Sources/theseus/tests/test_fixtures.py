@@ -24,8 +24,8 @@ class VaultFixtureTests(unittest.TestCase):
         self.assertIn("## Specification", content)
         self.assertIn("## Working context", content)
         self.assertIn("#KOL-41🍏", content)
-        self.assertIn("#KOL-41🛑", content)
-        self.assertIn("#KOL-42🍏 Keep this marker literal #KOL-42🛑", content)
+        self.assertRegex(content, "#KOL-41[🍎\U0001f6d1]")
+        self.assertRegex(content, "#KOL-42🍏 Keep this marker literal #KOL-42[🍎\U0001f6d1]")
         self.assertIn("*⏳ Обрабатывается…*", content)
 
     def test_folder_block_includes_descendant_pair(self):

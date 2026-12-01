@@ -34,7 +34,7 @@ if __name__ == '__main__' and not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     __package__ = 'obsta'
 
-from . import icons
+from . import assets, icons
 
 INSTRUCTION = Path('Conventions/Agent Instruction.md')
 BUNDLED_INSTRUCTION = Path(__file__).resolve().parent / 'data/agent-instructions.txt'
@@ -87,9 +87,10 @@ REF = 'refs/heads/obsta-history'
 ID = r'(?:[A-Z][A-Z0-9]*-[1-9][0-9]*(?:/[1-9][0-9]*)*|[1-9][0-9]*(?:/[1-9][0-9]*)*)'
 START_MARK = '🍏'
 LEGACY_START_MARK = '\U0001f3ac'
-END_MARK = '🛑'
+END_MARK = '🍎'
+LEGACY_END_MARK = '\U0001f6d1'
 OPENERS = START_MARK + LEGACY_START_MARK
-BOUNDARY = re.compile(r'(?<![\\\w])#([^\s#]+?)([' + OPENERS + END_MARK + '])')
+BOUNDARY = re.compile(r'(?<![\\\w])#([^\s#]+?)([' + OPENERS + END_MARK + LEGACY_END_MARK + '])')
 TICKET = re.compile(r'#(' + ID + r')[' + OPENERS + ']')
 EXTENSIONS = 'md base canvas avif bmp gif jpeg jpg png svg webp flac m4a mp3 ogg wav webm 3gp mkv mov mp4 ogv pdf'.split()
 
@@ -168,23 +169,38 @@ def find_commands(text):
     return sorted(found)
 
 
-def config(root, defaults=None):
-    values = dict(defaults or {})
-    for name in ('obsta.md', 'obsta.local.md'):
-        path = root / 'Configs' / name
-        if not path.exists() and (defaults is not None or name == 'obsta.local.md'):
-            continue
-        overrides = {}
-        for line in path.read_text(encoding='utf-8').splitlines():
-            m = re.fullmatch(r'`([^`]+)`\s*=\s*(.*?)\s*', line.strip())
-            if m:
-                key, value = m.groups()
-                if key in overrides:
-                    raise RuntimeError('Duplicate setting in ' + name + ': ' + key)
-                overrides[key] = value.strip('`')
-        values.update(overrides)
+def read_settings(path):
+    overrides = {}
+    for line in path.read_text(encoding='utf-8').splitlines():
+        m = re.fullmatch(r'`([^`]+)`\s*=\s*(.*?)\s*', line.strip())
+        if m:
+            key, value = m.groups()
+            if key in overrides:
+                raise RuntimeError(f'Duplicate setting in {path.name}: {key} ({path})')
+            overrides[key] = value.strip('`')
+    return overrides
+
+
+def config(root, defaults=None, home=None):
+    shared = home / 'obsta.md' if home is not None else None
+    legacy = root / 'Configs/obsta.md'
+    local = root / 'Configs/obsta.local.md'
+    values = {'subagent': 'codex'} if defaults is not None else {}
+    values.update(defaults or {})
+    if shared is not None and shared.is_file():
+        values = {'subagent': 'codex', **read_settings(shared), **(defaults or {})}
+        if legacy.is_file() and not (root / assets.SETTINGS_NOTE).is_file():
+            values.update(read_settings(legacy))
+    elif legacy.exists() or defaults is None:
+        values.update(read_settings(legacy))
+    if local.exists():
+        values.update(read_settings(local))
+    return validate_settings(root, values)
+
+
+def validate_settings(root, values):
     if not values.get('nickname'):
-        raise RuntimeError('Set nickname in Configs/obsta.local.md or Configs/obsta.md; expected [A-Z][A-Z0-9]*')
+        raise RuntimeError('Set nickname in workspace config.toml; expected [A-Z][A-Z0-9]*')
     if not re.fullmatch(r'[A-Z][A-Z0-9]*', values.get('nickname', '')):
         raise RuntimeError('nickname must match [A-Z][A-Z0-9]*')
     if values.get('subagent') != 'codex':
@@ -195,9 +211,9 @@ def config(root, defaults=None):
                 raise RuntimeError('Unknown Theseus setting: ' + key)
             model, _, effort = value.partition('/')
             if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*', model) or effort not in THESEUS_EFFORTS:
-                raise RuntimeError(f'Invalid {key} in Configs/obsta.md or Configs/obsta.local.md. '
+                raise RuntimeError(f'Invalid {key} in obsta settings. '
                                    f'Expected model/effort with effort in {", ".join(sorted(THESEUS_EFFORTS))}.')
-    if (root / 'Configs/obsta-icons.json').exists():
+    if icons.vault_palette(root) is not None:
         values['app_icons'] = list(icons.palette(root))
     return values
 
@@ -1103,16 +1119,13 @@ class SyncedNotes:
 
 
 class Watcher:
-    def __init__(self, root, settle=1.0, timeout=None, interval=0.5, runner=None, workspace=None):
+    def __init__(self, root, settle=1.0, timeout=None, interval=0.5, runner=None, workspace=None,
+                 settings_home=None):
         self.root = root.resolve()
         self.settle, self.timeout, self.interval = settle, timeout, interval
         self.runner = runner or self.execute
         self.workspace = workspace
-        self.read_workspace = None
-        if workspace is not None:
-            from obsta.cli import read_config
-
-            self.read_workspace = read_config
+        self.settings_home = workspace if workspace is not None else settings_home
         self.stopping = False
         self.seen, self.cooldown = {}, {}
         self.synced_notes = SyncedNotes(self.root, settle)
@@ -1142,8 +1155,17 @@ class Watcher:
                 logging.error('Unreadable activation cache: %s', path)
 
     def settings(self):
-        defaults = self.read_workspace(self.workspace)[1] if self.read_workspace else None
-        return config(self.root, defaults)
+        home = self.settings_home
+        if home is None or (self.workspace is None and not (home / assets.SETTINGS_FILE).exists()):
+            return config(self.root, home=home)
+        from .cli import read_config
+
+        _, settings, legacy_defaults = read_config(home)
+        if settings is not None:
+            return validate_settings(self.root, settings)
+        if self.workspace is None and not (home / 'obsta.md').is_file():
+            legacy_defaults = None
+        return config(self.root, legacy_defaults, home)
 
     def confirmed_session(self, ident, note, catalog):
         session = self.history.session(ident, catalog)
@@ -1421,8 +1443,8 @@ class Watcher:
             logging.exception('Restart refused; loaded watcher continues')
             return False
 
-    def migrate_ticket_openers(self, path, text):
-        if LEGACY_START_MARK not in text or any(
+    def migrate_ticket_markers(self, path, text):
+        if (LEGACY_START_MARK not in text and LEGACY_END_MARK not in text) or any(
             activation['note'] == path.relative_to(self.root).as_posix()
             for activation in (*self.pending_b.values(), *self.prepared.values())
         ):
@@ -1435,10 +1457,11 @@ class Watcher:
             tickets = boundaries(original)
         except RuntimeError:
             return text
-        migrated = original
-        for _, _, content, _, _ in sorted(tickets, key=lambda ticket: ticket[2], reverse=True):
-            if original[content - 1] == LEGACY_START_MARK:
-                migrated = migrated[:content - 1] + START_MARK + migrated[content:]
+        characters = list(original)
+        for _, _, content, _, finish in tickets:
+            characters[content - 1] = START_MARK
+            characters[finish - 1] = END_MARK
+        migrated = ''.join(characters)
         if migrated != original:
             if not self.synced_notes.replace(
                 path, migrated.encode('utf-8'),
@@ -1482,7 +1505,7 @@ class Watcher:
                     continue
                 if now - since < self.settle:
                     continue
-                text = self.migrate_ticket_openers(path, text)
+                text = self.migrate_ticket_markers(path, text)
                 for command in find_commands(text):
                     key = (path, command)
                     if self.cooldown.get(key, 0) > now:
@@ -1844,7 +1867,8 @@ def main(argv=None):
             lock.truncate()
             lock.write(str(os.getpid()))
             lock.flush()
-            watcher = Watcher(root, args.settle, args.timeout, args.interval, workspace=args.workspace)
+            watcher = Watcher(root, args.settle, args.timeout, args.interval, workspace=args.workspace,
+                              settings_home=assets.workspace_home())
             app_icon = icons.native_icon(root, None) if args.workspace is None and not args.once else None
             if app_icon:
                 icons.install_plugin(root, None)
@@ -1909,6 +1933,46 @@ class Tests(unittest.TestCase):
         os.utime(note, ns=(2000000000, 2000000000))
         os.utime(target, ns=(1000000000, 1000000000))
         return note, target, SyncedNotes(self.root, settle=0)
+
+    def test_installed_workspace_settings(self):
+        from obsta.cli import prepare
+
+        note = self.root / assets.SETTINGS_NOTE
+        resource_path = Path('Sources/obstagent/obsta/data') / assets.SETTINGS_RESOURCE
+        resource = self.root / resource_path
+        resource.parent.mkdir(parents=True)
+        initial = 'vaults = []\nnickname = "DEF"\nsubagent = "codex"\n\n[theseus]\ncoder = "model/low"\n'
+        resource.write_text(initial, encoding='utf-8')
+        note.write_text(f'---\nTemplate: Synced note\nPath: /{resource_path.as_posix()}\n---\n'
+                        f'## *~~File content~~*\n```toml\n{initial}```\n\nHuman comment.\n', encoding='utf-8')
+        sync = SyncedNotes(self.root, settle=0)
+        self.assertFalse(sync.scan())
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            target = home / assets.SETTINGS_FILE
+            with mock.patch.object(assets, 'DATA', resource.parent):
+                prepare(home)
+                self.assertEqual(target.read_bytes(), resource.read_bytes())
+                target.write_text(initial.replace('model/low', 'model/medium'), encoding='utf-8')
+                self.assertFalse(sync.scan())
+                note.write_text(note.read_text(encoding='utf-8').replace('model/low', 'model/high'),
+                                encoding='utf-8')
+                stamp = resource.stat().st_mtime_ns + 1_000_000_000
+                os.utime(note, ns=(stamp, stamp))
+                self.assertTrue(sync.scan())
+                self.assertIn('model/high', resource.read_text(encoding='utf-8'))
+                prepare(home)
+                settings = Watcher(self.root, settings_home=home).settings()
+                self.assertEqual(settings['nickname'], 'DEF')
+                self.assertEqual(settings['theseus.coder'], 'model/medium')
+                self.assertEqual(Watcher(self.root, workspace=home).settings(), settings)
+                resource.write_text(initial, encoding='utf-8')
+                self.assertTrue(sync.scan())
+                self.assertIn('Human comment.', note.read_text(encoding='utf-8'))
+                self.assertIn('model/low', note.read_text(encoding='utf-8'))
+                local = self.root / 'Configs/obsta.local.md'
+                local.write_text('`nickname` = ABC\n`theseus.coder` = model/high\n', encoding='utf-8')
+                self.assertEqual(Watcher(self.root, settings_home=home).settings(), settings)
 
     def test_synced_agent_instruction(self):
         note = self.root / INSTRUCTION
@@ -2130,7 +2194,7 @@ class Tests(unittest.TestCase):
         self.assertTrue(self.run_ticket())
         instruction = 'Updated instruction.'
         (self.root / INSTRUCTION).write_text(instruction, encoding='utf-8')
-        self.path.write_text(self.path.read_text().replace('#KOL-1🛑', '**continue**\n#KOL-1🛑'))
+        self.path.write_text(self.path.read_text().replace('#KOL-1🍎', '**continue**\n#KOL-1🍎'))
         self.assertTrue(self.run_ticket())
         self.path.write_text(self.path.read_text().replace('Подробности.', '**child** after.', 1))
         self.assertTrue(self.run_ticket())
@@ -2144,19 +2208,19 @@ class Tests(unittest.TestCase):
             self.calls.append(dict(activation))
             activation['session_id'] = 'test-session'
             ticket = json.loads(prompt)['ticket']
-            self.assertEqual(ticket, '#KOL-1🍏 __run__ *⏳ Обрабатывается…* #KOL-1🛑')
+            self.assertEqual(ticket, '#KOL-1🍏 __run__ *⏳ Обрабатывается…* #KOL-1🍎')
             status('Первый шаг.\n\nВторой шаг.')
             self.assertIn('__run__\n\n*💭 Первый шаг.*', self.path.read_text())
             status('Почти готово.')
             self.assertEqual(self.path.read_text(),
-                             'Before #KOL-1🍏 __run__ *💭 Почти готово.* #KOL-1🛑 after.\n')
+                             'Before #KOL-1🍏 __run__ *💭 Почти готово.* #KOL-1🍎 after.\n')
             status('Один абзац\nс переносом в исходнике.')
             self.assertNotIn('\n', self.path.read_text().rstrip('\n'))
             return '*Готово.*'
         self.w.runner = runner
         with mock.patch.object(self.w, 'snapshot_b', return_value=False):
             self.assertTrue(self.run_ticket())
-        expected = 'Before #KOL-1🍏 __run__ *◇ Готово.* #KOL-1🛑 after.\n'
+        expected = 'Before #KOL-1🍏 __run__ *◇ Готово.* #KOL-1🍎 after.\n'
         self.assertEqual(self.path.read_text(), expected)
         for path in self.h.state.glob('activation-*.json'):
             path.unlink()
@@ -2183,7 +2247,7 @@ class Tests(unittest.TestCase):
 
     def test_marker_free_pre_a_cache_loss_does_not_guess(self):
         # An old marker-free pre-A ticket has no surviving explicit command.
-        self.path.write_text('#KOL-1🍏 __run__ *⏳ Обрабатывается…* #KOL-1🛑\nOutside.\n')
+        self.path.write_text('#KOL-1🍏 __run__ *⏳ Обрабатывается…* #KOL-1🍎\nOutside.\n')
         restarted = Watcher(self.root, settle=0, runner=self.w.runner)
         restarted.scan()
         restarted.scan()
@@ -2231,7 +2295,7 @@ class Tests(unittest.TestCase):
             self.run_ticket()
         saved = self.path.read_text()
         self.assertIn(expected, saved)
-        self.assertIn('__run__\n\n' + expected + '\n#KOL-1🛑', saved)
+        self.assertIn('__run__\n\n' + expected + '\n#KOL-1🍎', saved)
         self.assertNotIn('obsta-result:', saved)
         self.assertNotIn('Шаг один', saved)
         self.assertEqual(find_commands(saved), [])
@@ -2247,7 +2311,7 @@ class Tests(unittest.TestCase):
 
     def test_hidden_pending_recovery_without_cache(self):
         # Old vaults can still contain the former pending format.
-        self.path.write_text('#KOL-1🍏 run' + pending_marker('run') + ' #KOL-1🛑')
+        self.path.write_text('#KOL-1🍏 run' + pending_marker('run') + ' #KOL-1🍎')
         restarted = Watcher(self.root, settle=0, runner=self.w.runner)
         restarted.scan()
         self.assertEqual(len(self.calls), 1)
@@ -2325,7 +2389,7 @@ class Tests(unittest.TestCase):
         self.run_ticket()
         activation = self.calls[0]
         text = self.path.read_text().replace('*◇ Готово. Подробности.*', '*◇ Правка человека.*')
-        other = '\n#KOL-2🍏 human\n*◇ Готово. Подробности.*\n#KOL-2🛑\n'
+        other = '\n#KOL-2🍏 human\n*◇ Готово. Подробности.*\n#KOL-2🍎\n'
         self.path.write_text(text + other)
         self.w.note_update(activation, '💭 Новый статус')
         self.w.note_update(activation, '💭 Следующий статус')
@@ -2429,10 +2493,10 @@ class Tests(unittest.TestCase):
         self.assertEqual(find_commands('***italic*** \\**escaped** ==later=='), [])
         self.assertEqual(find_commands('`multiline\n**not a command**\n`'), [])
         self.assertEqual(find_commands('````\n```\n**not a command**\n````'), [])
-        text = '#KOL-1🍏\nhello\n#KOL-1/2🍏 child #KOL-1/2🛑\n**more**\n#KOL-1🛑'
+        text = '#KOL-1🍏\nhello\n#KOL-1/2🍏 child #KOL-1/2🍎\n**more**\n#KOL-1🍎'
         self.assertEqual(len(boundaries(text)), 2)
         self.assertEqual(find_commands(text)[0][2], 'more')
-        for invalid in ['#KOL-01🍏 a #KOL-01🛑', '#1🍏 #2🛑', '#1🍏 #1🍏 #1🛑 #1🛑', '#1🍏']:
+        for invalid in ['#KOL-01🍏 a #KOL-01🍎', '#1🍏 #2🍎', '#1🍏 #1🍏 #1🍎 #1🍎', '#1🍏']:
             with self.subTest(invalid=invalid), self.assertRaises(RuntimeError):
                 boundaries(invalid)
 
@@ -2467,7 +2531,7 @@ class Tests(unittest.TestCase):
         self.assertEqual(find_commands('**First\n\nSecond**')[0][2], 'First\n\nSecond')
         self.assertEqual(find_commands('**First\n- [x] included\nSecond**')[0][3], 'bold')
         for separator in ('\nPlain text.\n', '\n`code`\n', '\n%% comment %%\n',
-                          '\n```\ncode\n```\n', '\n#KOL-2🍏 text #KOL-2🛑\n', '\n__ordinary__\n'):
+                          '\n```\ncode\n```\n', '\n#KOL-2🍏 text #KOL-2🍎\n', '\n__ordinary__\n'):
             with self.subTest(separator=separator):
                 self.assertEqual(len(find_commands('**First**' + separator + '**Second**')), 2)
 
@@ -2480,8 +2544,12 @@ class Tests(unittest.TestCase):
                 config(self.root)
 
     def test_icon_cycle_after_success_and_failure(self):
-        config_path = self.root / 'Configs/obsta-icons.json'
+        legacy_path = self.root / icons.LEGACY_PALETTE
+        legacy_path.write_text('["🍑"]', encoding='utf-8')
+        config_path = self.root / icons.MODULE_PALETTE
+        config_path.parent.mkdir(parents=True)
         config_path.write_text('["🍏", "🍋‍🟩"]', encoding='utf-8')
+        self.assertEqual(config(self.root)['app_icons'], ['🍏', '🍋‍🟩'])
         state = icons.state_path(self.root, None)
         state.parent.mkdir()
         with mock.patch.object(icons.sys, 'platform', 'darwin'):
@@ -2502,6 +2570,9 @@ class Tests(unittest.TestCase):
             self.assertEqual(json.loads(state.read_bytes())['emoji'], '🍏')
             icons.NativeIcon(state, self.root / 'profile').reset()
             self.assertFalse(state.exists())
+
+        config_path.unlink()
+        self.assertEqual(config(self.root)['app_icons'], ['🍑'])
 
     def test_native_icon_defers_setting_and_restores_custom_icon(self):
         profile = self.root / 'profile'
@@ -2536,15 +2607,20 @@ class Tests(unittest.TestCase):
             self.assertEqual(icons.read_json(native.settings), original)
             self.assertFalse(native.image.exists())
 
-    def test_migrate_legacy_ticket_openers(self):
-        source = f'#KOL-1{LEGACY_START_MARK} __run__ *◇ Done* #KOL-1🛑\r\n' \
-                 f'`#KOL-2{LEGACY_START_MARK}` and {LEGACY_START_MARK}\r\n'
+    def test_migrate_legacy_ticket_markers(self):
+        source = (
+            f'#KOL-1{LEGACY_START_MARK} __run__ *◇ Done* '
+            f'#KOL-1/1🍏 __nested__ #KOL-1/1{LEGACY_END_MARK} #KOL-1{LEGACY_END_MARK}\r\n'
+            f'#KOL-2🍏 __new__ #KOL-2🍎\r\n'
+            f'`#KOL-3{LEGACY_START_MARK} #KOL-3{LEGACY_END_MARK}` and {LEGACY_END_MARK}\r\n'
+        )
         self.path.write_bytes(source.encode())
         self.h.snapshot({}, 'Historical note')
-        self.assertEqual(self.h.allocate('KOL'), 'KOL-2')
+        self.assertEqual(self.h.allocate('KOL'), 'KOL-3')
         self.w.scan()
         self.w.scan()
-        self.assertEqual(self.path.read_bytes(), source.replace(LEGACY_START_MARK, START_MARK, 1).encode())
+        expected = source.replace(LEGACY_START_MARK, START_MARK, 1).replace(LEGACY_END_MARK, END_MARK, 2)
+        self.assertEqual(self.path.read_bytes(), expected.encode())
         self.assertFalse(self.calls)
 
     def test_local_config(self):
@@ -2734,7 +2810,7 @@ class Tests(unittest.TestCase):
         self.assertEqual(len(count), 3)
 
     def test_ids_history_and_children(self):
-        self.path.write_text('#90🍏 old #90🛑\n#KOL-9🍏 root #KOL-9🛑\n#KOL-1/20🍏 child #KOL-1/20🛑\n#ABC-100🍏 other #ABC-100🛑')
+        self.path.write_text('#90🍏 old #90🍎\n#KOL-9🍏 root #KOL-9🍎\n#KOL-1/20🍏 child #KOL-1/20🍎\n#ABC-100🍏 other #ABC-100🍎')
         self.snap()
         self.assertEqual(self.h.allocate('KOL'), 'KOL-10')
         # History subjects reserve IDs even after note deletion.
@@ -2765,7 +2841,7 @@ class Tests(unittest.TestCase):
             self.assertTrue(self.run_ticket())
         self.assertEqual(self.calls[0]['ticket_id'], 'KOL-2')
         saved = git(self.root, 'show', self.calls[0]['snapshot_a'] + ':task.md')
-        self.assertIn('#KOL-2🍏 __run__ *⏳ Обрабатывается…* #KOL-2🛑', saved)
+        self.assertIn('#KOL-2🍏 __run__ *⏳ Обрабатывается…* #KOL-2🍎', saved)
         self.assertNotIn('#KOL-1🍏', self.path.read_text())
 
     def test_history_catalog_rollback_respects_live_ids_and_deleted_notes(self):
@@ -2809,26 +2885,26 @@ class Tests(unittest.TestCase):
     def test_repeat_question_resume_and_legacy(self):
         self.run_ticket()
         first = self.calls[0]['activation_id']
-        self.path.write_text(self.path.read_text().replace('#KOL-1🛑', '**run**\n#KOL-1🛑'))
+        self.path.write_text(self.path.read_text().replace('#KOL-1🍎', '**run**\n#KOL-1🍎'))
         self.run_ticket()
         self.assertEqual(self.calls[-1]['ticket_id'], 'KOL-1')
         self.assertEqual(self.calls[-1]['session_id'], 'test-session')
         self.assertNotEqual(first, self.calls[-1]['activation_id'])
         self.assertEqual(self.path.read_text().count('__run__'), 2)
         self.assertEqual(find_commands(self.path.read_text()), [])
-        self.path.write_text('#90🍏 old\n**run**\n#90🛑')
+        self.path.write_text('#90🍏 old\n**run**\n#90🍎')
         self.h.snapshot(dict(version=1, ticket_id='90', session_id='legacy-session'), '#90 🤖 legacy')
         self.run_ticket()
         self.assertEqual(self.calls[-1]['ticket_id'], '90')
 
     def test_nested_and_missing_resume(self):
-        self.path.write_text('#KOL-1🍏\n**nested**\nHuman text.\n#KOL-1🛑\n**next**')
+        self.path.write_text('#KOL-1🍏\n**nested**\nHuman text.\n#KOL-1🍎\n**next**')
         self.assertFalse(self.run_ticket())
         self.assertIn('**nested**', self.path.read_text())
         text = self.path.read_text()
         self.assertTrue(self.w.process(self.path, text, find_commands(text)[-1]))
         self.assertEqual(self.calls[-1]['comment'], 'next')
-        self.path.write_text('#90🍏\n**resume**\n#90🛑')
+        self.path.write_text('#90🍏\n**resume**\n#90🍎')
         self.assertFalse(self.run_ticket())
         self.assertIn('Нет подтверждённой', self.path.read_text())
 
@@ -2852,14 +2928,14 @@ class Tests(unittest.TestCase):
         self.assertEqual(records[0]['fork_parent_session_id'], 'test-session')
         self.assertEqual(records[1]['fork_parent_session_id'], 'test-session')
         # Restart and continue the child: use its session, with no second fork.
-        self.path.write_text(text.replace('#KOL-1/1🛑', '**follow**\n#KOL-1/1🛑'))
+        self.path.write_text(text.replace('#KOL-1/1🍎', '**follow**\n#KOL-1/1🍎'))
         watcher = Watcher(self.root, runner=self.w.runner)
         self.assertTrue(self.run_ticket(watcher))
         self.assertEqual(self.calls[-1]['ticket_id'], 'KOL-1/1')
         self.assertEqual(self.calls[-1]['session_id'], 'test-session')
         self.assertNotIn('fork_parent_session_id', self.calls[-1])
         text = self.path.read_text()
-        self.path.write_text(text.replace('#KOL-1🛑', '**parent follow**\n#KOL-1🛑'))
+        self.path.write_text(text.replace('#KOL-1🍎', '**parent follow**\n#KOL-1🍎'))
         self.assertTrue(self.run_ticket(watcher))
         self.assertEqual(self.calls[-1]['ticket_id'], 'KOL-1')
         self.assertNotIn('fork_parent_session_id', self.calls[-1])
@@ -2924,7 +3000,7 @@ class Tests(unittest.TestCase):
         self.assertTrue(records[0]['late'])
 
     def test_unknown_a_does_not_execute(self):
-        self.path.write_text('#KOL-1🍏 ⏳ run ⏳ #KOL-1🛑')
+        self.path.write_text('#KOL-1🍏 ⏳ run ⏳ #KOL-1🍎')
         self.snap()
         watcher = Watcher(self.root, settle=0, runner=self.w.runner)
         watcher.scan()
@@ -2933,7 +3009,7 @@ class Tests(unittest.TestCase):
         self.assertIn('неизвестен', self.path.read_text())
 
     def test_live_executor_blocks_serial_queue(self):
-        self.path.write_text('#KOL-1🍏 ⏳ run ⏳ #KOL-1🛑')
+        self.path.write_text('#KOL-1🍏 ⏳ run ⏳ #KOL-1🍎')
         self.snap()
         self.w.save_journal(dict(activation_id='test', stage='running', ticket_id='KOL-1', note='task.md',
                                  pid=os.getpid(), process_identity=process_identity(os.getpid())))
@@ -2978,7 +3054,7 @@ class Tests(unittest.TestCase):
         self.assertEqual(self.path.read_text(), 'new human text')
 
     def test_pre_a_cache_loss_keeps_id(self):
-        self.path.write_text('#KOL-7🍏 ⏳ run ⏳ #KOL-7🛑')
+        self.path.write_text('#KOL-7🍏 ⏳ run ⏳ #KOL-7🍎')
         self.w.scan()
         self.assertEqual(self.calls[0]['ticket_id'], 'KOL-7')
 
@@ -3107,7 +3183,8 @@ emit({'type': 'turn.completed'})
 '''
         executable.write_text('#!' + sys.executable + '\nMODE = ' + repr(mode) + '\n' + script)
         executable.chmod(0o755)
-        return dict(os.environ, PATH=str(folder) + os.pathsep + os.environ['PATH'])
+        return dict(os.environ, PATH=str(folder) + os.pathsep + os.environ['PATH'],
+                    OBSTA_HOME=str(self.h.state / 'test-workspace'))
 
     def test_jsonl_adapter(self):
         watcher = Watcher(self.root)
@@ -3159,10 +3236,10 @@ emit({'type': 'turn.completed'})
         self.assertEqual(records[0]['session_id'], 'child-session')
         self.assertEqual(records[0]['fork_parent_session_id'], 'test-session')
         # A fresh watcher resumes each discussion independently.
-        self.path.write_text(self.path.read_text().replace('#KOL-1/1🛑', '**child follow**\n#KOL-1/1🛑'))
+        self.path.write_text(self.path.read_text().replace('#KOL-1/1🍎', '**child follow**\n#KOL-1/1🍎'))
         run()
         self.assertEqual(self.h.records()[0]['session_id'], 'child-session')
-        self.path.write_text(self.path.read_text().replace('#KOL-1🛑', '**parent follow**\n#KOL-1🛑'))
+        self.path.write_text(self.path.read_text().replace('#KOL-1🍎', '**parent follow**\n#KOL-1🍎'))
         run()
         self.assertEqual(self.h.records()[0]['session_id'], 'test-session')
         run()
@@ -3189,7 +3266,7 @@ emit({'type': 'turn.completed'})
         with tempfile.TemporaryDirectory(prefix='obsta install ') as directory:
             install = Path(directory).resolve() / 'obsta'
             install.mkdir()
-            for name in ('__init__.py', 'worker.py', 'assets.py', 'icons.py', 'data/obsta-icons.json'):
+            for name in ('__init__.py', 'worker.py', 'assets.py', 'cli.py', 'icons.py', 'data/obsta-icons.json'):
                 target = install / name
                 target.parent.mkdir(exist_ok=True)
                 target.write_bytes((Path(__file__).resolve().parent / name).read_bytes())
@@ -3197,10 +3274,13 @@ emit({'type': 'turn.completed'})
             entry = install / THESEUS_ENTRY
             entry.parent.mkdir(parents=True)
             entry.write_text('Fixture entry skill', encoding='utf-8')
-            local = self.root / 'Configs/obsta.local.md'
             args = [sys.executable, str(script), '--vault', str(self.root),
                     '--once', '--settle', '0', '--interval', '0.01']
             env = self.fake_codex()
+            workspace = Path(env['OBSTA_HOME'])
+            workspace.mkdir()
+            config_file = workspace / assets.SETTINGS_FILE
+            settings = 'nickname = "KOL"\nsubagent = "codex"\n\n[theseus]\n'
 
             def run():
                 result = subprocess.run(args, cwd=install, env=env, capture_output=True, text=True, timeout=20)
@@ -3213,16 +3293,16 @@ emit({'type': 'turn.completed'})
 
             for index, request in enumerate(('run', 'follow up', 'child')):
                 if index == 1:
-                    self.path.write_text(self.path.read_text().replace('#KOL-1🛑', '**follow up**\n#KOL-1🛑'))
+                    self.path.write_text(self.path.read_text().replace('#KOL-1🍎', '**follow up**\n#KOL-1🍎'))
                 if index == 2:
                     self.path.write_text(self.path.read_text().replace('Fixture result', 'before **child** after', 1))
                 before = self.path.read_bytes()
-                local.write_text('`theseus.coder` = model/bad\n', encoding='utf-8')
+                config_file.write_text(settings + 'coder = "model/bad"\n', encoding='utf-8')
                 self.assertIn('Invalid theseus.coder', run())
                 self.assertEqual(self.path.read_bytes(), before)
                 self.assertEqual(len(read_calls('argv')), index)
                 self.assertEqual(len(self.h.records()), 2 * index)
-                local.write_text('`theseus.coder` = `model/medium`\n', encoding='utf-8')
+                config_file.write_text(settings + 'coder = "model/medium"\n', encoding='utf-8')
                 run()
                 prompt = json.loads(read_calls('stdin')[index])
                 self.assertEqual(prompt['comment'], request)
@@ -3264,7 +3344,7 @@ emit({'type': 'turn.completed'})
             self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.h.state / 'runner-count').read_text(), '1')
         self.assertEqual([r['phase'] for r in self.h.records()], ['B', 'A'])
-        self.path.write_text(self.path.read_text().replace('#KOL-1🛑', '**follow up**\n#KOL-1🛑'))
+        self.path.write_text(self.path.read_text().replace('#KOL-1🍎', '**follow up**\n#KOL-1🍎'))
         result = subprocess.run(args, env=env, capture_output=True, text=True, timeout=15)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.h.state / 'runner-count').read_text(), '2')

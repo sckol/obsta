@@ -13,8 +13,8 @@ _CODE_OR_COMMENT = re.compile(
     rb"(?:(?!\r?\n[ \t]*(?:\r?\n|#{1,6}(?:[ \t\r\n]|$))).)*?"
     rb"(?P=delimiter)(?!`)", re.S
 )
-_TICKET_END = "🛑".encode()
-_TICKET = re.compile(rb"(?<![\\\w])#([^\s#]+?)(" + "🍏|\U0001f3ac|🛑".encode() + rb")")
+_TICKET_ENDS = ("🍎".encode(), "\U0001f6d1".encode())
+_TICKET = re.compile(rb"(?<![\\\w])#([^\s#]+?)(" + b"|".join(("🍏|\U0001f3ac".encode(), *_TICKET_ENDS)) + rb")")
 _TICKET_ID = re.compile(rb"(?:[A-Z][A-Z0-9]*-)?[1-9][0-9]*(?:/[1-9][0-9]*)*")
 _SERVICE = re.compile(
     rb"<!--[ \t]*obsta-[\w-]+:.*?-->|%%[ \t]*obsta-[\w-]+:.*?%%", re.S
@@ -77,7 +77,7 @@ def _protected(data, visible, lines):
         label = ident.decode("utf-8", errors="replace")
         if not _TICKET_ID.fullmatch(ident):
             raise ValueError(f"invalid ticket ID {label}")
-        if marker != _TICKET_END:
+        if marker not in _TICKET_ENDS:
             if ident in seen:
                 raise ValueError(f"ambiguous ticket {label}")
             seen.add(ident)

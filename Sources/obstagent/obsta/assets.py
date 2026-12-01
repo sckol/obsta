@@ -2,6 +2,7 @@
 import hashlib
 import json
 import logging
+import os
 from pathlib import Path
 from shutil import copytree
 from tempfile import NamedTemporaryFile, TemporaryDirectory
@@ -11,6 +12,13 @@ TEMPLATES = 'Conventions/Templates'
 THESEUS_BUNDLE = DATA / 'theseus'
 MANAGED_SKILLS = Path('codex/skills/obsta-theseus')
 ARC67INIT = 'arc67init'
+SETTINGS_NOTE = Path('Configs/Шаблон конфига obsta.md')
+SETTINGS_RESOURCE = 'obsta-defaults.toml'
+SETTINGS_FILE = 'config.toml'
+
+
+def workspace_home():
+    return Path(os.environ.get('OBSTA_HOME', '~/.obsta')).expanduser().resolve()
 
 
 def arc67init_skill():
@@ -34,6 +42,16 @@ def replace(path, data):
             temp_path.replace(path)
         finally:
             temp_path.unlink(missing_ok=True)
+
+
+def create(path, data):
+    with NamedTemporaryFile(dir=path.parent, prefix='.' + path.name + '-') as temp:
+        temp.write(data)
+        temp.flush()
+        try:
+            os.link(temp.name, path)
+        except FileExistsError:
+            pass
 
 
 def update_json(path, value):

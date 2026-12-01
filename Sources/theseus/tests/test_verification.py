@@ -47,7 +47,7 @@ Existing files prose.
 
 Existing problems prose.
 """
-TICKET = "\n#KOL-12🍏\nTicket text.\n#KOL-12🛑\n"
+TICKET = "\n#KOL-12🍏\nTicket text.\n#KOL-12🍎\n"
 
 
 class VerificationTests(unittest.TestCase):

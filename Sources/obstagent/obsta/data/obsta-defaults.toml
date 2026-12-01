@@ -1,0 +1,12 @@
+vaults = []
+nickname = ""
+subagent = "codex"
+
+[theseus]
+orchestrator = "gpt-6.2-sol/medium"
+planner = "gpt-6.2-sol/high"
+coder_light = "gpt-6-luna/medium"
+coder = "gpt-6.2-sol/medium"
+coder_heavy = "gpt-6.2-sol/high"
+reviewer = "gpt-6.2-sol/high"
+evaluator = "gpt-6.2-sol/medium"

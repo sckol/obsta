@@ -24,7 +24,7 @@ class RefactoringTests(unittest.TestCase):
     note = "Sources/block.md"
     plan = "Plans/rebuild.md"
     current_code = "Sources/block/replacement.py"
-    discussions = "\n#KOL-12🍏 Keep thread\n\n*◇ Existing answer*\n#KOL-12🛑\n"
+    discussions = "\n#KOL-12🍏 Keep thread\n\n*◇ Existing answer*\n#KOL-12🍎\n"
 
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()

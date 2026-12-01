@@ -32,13 +32,15 @@ obsta - проект по созданию технической докумен
 
 *Актуальных планов сейчас нет.*
 ## Building Block View
-[[Sources/obstagent.py]] is a script that  contains code and tests for [[Glossary/obstagent]] that watches the directory on changes and detects signals from the text (e.g user applied bold formatting).
+~~[[Sources/obstagent.py]] is a script that  contains code and tests for [[Glossary/obstagent]] that watches the directory on changes and detects signals from the text (e.g user applied bold formatting).~~
+
+*~~Блок-папка `Sources/obstagent/` содержит пакет `obsta`. Он наблюдает за зарегистрированными хранилищами, обрабатывает сигналы и ведёт историю тикетов. Контракт блока описан в [[Sources/obstagent]].~~*
 ## Runtime View
 В [[001-mvp]] описан базовый сценарий, как пользователь взаимодействует с приложением.
 ## Deployment View
-Конфигурацию запуска obsta можно поменять в [[Configs/obsta]].
+*~~При `obsta init` рабочий конфиг создаётся из ресурса модуля, связанного с [[Configs/Шаблон конфига obsta|шаблону]], в каталоге obsta (`~/.obsta/config.toml` по умолчанию). Порядок загрузки описан в [[Conventions/Конфигурирование obsta]].~~*
 
-*~~Установка пакета, реестр хранилищ и запуск общего процесса описаны в [[Sources/obstagent#Установка пакета obsta]]. Сценарий работы — [[Scenarios/003-multiproject]].~~*
+*~~Установка пакета, реестр хранилищ и запуск общего процесса описаны в [[Scenarios/003-multiproject]].~~*
 ## Croscutting Concepts
 Порядок чтения:
 1. *[[Conventions/Принципы arc67|Принципы arc67]] — зачем управлять разработкой через заметки, как разделены роли человека и агента и кто контролирует состав файлов.*
@@ -63,12 +65,3 @@ obsta - проект по созданию технической докумен
 - *[[TODOs/2026-10-23-form-nice-git-history|Осмысленная история Git]] — предложение собирать завершённую задачу в один содержательный коммит; самая подробная заметка, с ограничениями и планом реализации.*
 ## Glossary
 См. [[Glossary.base]]
-
-#KOL-83🍏 __Ладно, давай во всех шаблонах использовать Status. У нас где-то было правило, что Status для одного, State для другого. Сведи мне, что есть, будем это правило отменять.__
-
-*◇ Правило находится в [[Conventions/Шаблоны]]: одинаковые поля должны иметь одинаковые допустимые значения; Status указан для Decisions, State — для отметки устаревания.*
-
-*В шаблонах сейчас: [[Conventions/Templates/Decision|Decision]] и [[Conventions/Templates/Implementation plan|Implementation plan]] используют Status: In progress, Done, Rejected; [[Conventions/Templates/Building block|Building block]] и [[Conventions/Templates/Scenario|Scenario]] — State: Project, Implemented, Obsolete. Остальные два шаблона такого поля не содержат.*
-
-*При объединении имени поля останутся разные наборы значений — это затронет и правило об одинаковых значениях. В существующих заметках State также встречается в [[Sources/theseus]] и трёх сценариях. Отдельно в шаблоне плана описание Status уже расходится со frontmatter; в [[Scenarios/002-sources]] обсуждается разделение пользовательского Status и внутреннего Execution state.*
-#KOL-83🛑

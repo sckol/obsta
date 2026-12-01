@@ -17,14 +17,6 @@ Status: Project, Implemented, Obsolete
 - [ ] (Re) make a design spec below with implementation plan + implement without stop
 - [ ] Refactor the block (drop everything except User requirements (this section) and implement from scratch)
 - [ ] Additional actions can be freely added by user or agent
-#KOL-109🍏 __Реализуй что написано, ранее часть того что есть в [[Скилл инициализации arc67]] было интегрировано в arc67, надо вынести это отдельно теперь__
-
-*◇ Вынес инициализацию в отдельный скилл `arc67init`. Команда `obsta arc67init <путь к vault>` создаёт недостающие папки, `Architecture.md` и `Glossary.base`, обновляет штатные шаблоны по именам и выбирает `Conventions/Templates` в Obsidian. Существующие Architecture и Glossary, дополнительные шаблоны и пользовательские правки при автоматической установке через `obsta add` и `obsta start` сохраняются.*
-
-*Прошли 3 целевых теста и 23 самопроверки obstagent. Проверил сборку wheel из sdist, запуск в двух временных vault и обнаружение скилла Codex из репозитория и общего каталога. Настройки Obsidian проверил по JSON.*
-
-*Изменения — [[Sources/arc67init]] — описание реализации и приёмки; [[Sources/arc67init/SKILL]] — скилл; [[.agents/skills/arc67init]] — ссылка для Codex; [[Sources/arc67init/test_arc67init.py]] — тесты; [[Sources/obstagent/obsta/arc67init.py]] — создание структуры; [[Sources/obstagent/obsta/assets.py]] — обновление шаблонов и установка скилла; [[Sources/obstagent/obsta/cli.py]] — команда; [[Sources/obstagent/setup.py]] и [[Sources/obstagent/pyproject.toml]] — упаковка скилла.*
-#KOL-109🛑
 ## Specification
 ### Architecture and techniques
 

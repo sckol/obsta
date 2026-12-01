@@ -30,7 +30,7 @@ SOURCE = "Sources/tool/child.py"
 OBSOLETE = "Sources/tool/obsolete.py"
 PLAN = "Plans/tool.md"
 COMMAND = f"grep -q 'value = 1' {SOURCE} && test ! -e {OBSOLETE}"
-THREAD = "#KOL-53🍏 Current discussion\n*⏳ Processing…*\n#KOL-53🛑\n"
+THREAD = "#KOL-53🍏 Current discussion\n*⏳ Processing…*\n#KOL-53🍎\n"
 NOTE = f"""## User requirements
 
 Keep the contract.

@@ -17,5 +17,5 @@ Keep the file block's public behavior stable.
 
 ## Actions
 #KOL-41🍏 Review the file block
-*⏳ Обрабатывается…* #KOL-41🛑
-Neighbor ticket: #KOL-42🍏 Keep this marker literal #KOL-42🛑
+*⏳ Обрабатывается…* #KOL-41🍎
+Neighbor ticket: #KOL-42🍏 Keep this marker literal #KOL-42🍎

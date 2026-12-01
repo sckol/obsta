@@ -17,4 +17,4 @@ Keep the folder block and its child independently understandable.
 
 ## Actions
 #KOL-51🍏 Update parent block
-*⏳ Обрабатывается…* #KOL-51🛑
+*⏳ Обрабатывается…* #KOL-51🍎

@@ -200,11 +200,11 @@ class NotesTests(unittest.TestCase):
     def test_exact_sections_and_ticket_bytes(self):
         nested = (
             "#KOL-5🍏 Human text\n## Working context\n"
-            "#KOL-5/1🍏 Inner reply #KOL-5/1🛑\n"
-            "*⏳ Обрабатывается…*\n#KOL-5🛑\n"
+            "#KOL-5/1🍏 Inner reply #KOL-5/1🍎\n"
+            "*⏳ Обрабатывается…*\n#KOL-5🍎\n"
         ).encode()
         status = b"%% obsta-pending:1234 %%\n"
-        ticket = "- [x] User action #KOL-6🍏 *◇ Done* #KOL-6🛑\n".encode()
+        ticket = "- [x] User action #KOL-6🍏 *◇ Done* #KOL-6🍎\n".encode()
         content = NOTE + nested + status + ticket + b"## Later\nunchanged\n"
         content = content.replace(b"\n", b"\r\n")
         old = read_section(content, "Working context")

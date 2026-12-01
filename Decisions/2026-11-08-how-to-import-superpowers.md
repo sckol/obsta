@@ -1,11 +1,11 @@
 ---
 Template: Decision
-Status: In progress
+Status: Done
 ---
 ## Problem
 Хочу понять, как лучше использовать Superpowers. Мне нравятся их скиллы, но нужно немного поменять пути, куда они пишут планы и спеки, иногда менять логику их работы. Очень примерно начал писать в [[Набор скиллов Тесея]], а также в [[002-sources]] и [[Building block]], но это еще не точно. Пока хочу понять, как мне сохранить связь с upstream superpowers, как интегрировать в obstagent и где будет храниться моя надстройка над superpowers, так чтобы моя часть переопределяла бы немного их поведение.
 ## Discussion
-#KOL-60🍏 __Посмотри на superpowers в интернете и ответь на вопрос в Problem.__
+__Посмотри на superpowers в интернете и ответь на вопрос в Problem.__
 
 *◇ Рекомендую хранить Superpowers как зафиксированный upstream, а Тесея — как отдельный слой адаптации внутри `Sources/theseus/`. Для путей достаточно переопределений; для изменения процесса нужны собственные версии отдельных скиллов.*
 
@@ -58,10 +58,7 @@ __Как у нас сейчас запускается агент? В исход
 4. *Проверить подключение в новой сессии исполнителя. Если используются хуки, их доверие настраивается отдельно.*
 
 *Локальные плагины и их включение для проекта поддерживаются [официальной документацией OpenAI](https://developers.openai.com/plugins/build/plugins#enable-or-disable-a-plugin-for-a-repo). Проверены код запуска, текущий процесс и оба уровня конфигурации.*
-
-
-#KOL-60🛑
 ## Decision
-When ready, state the chosen approach and why it was selected.
+Делаем набор патчей для superpowers.
 ## Outcome
-Record what was actually implemented or documented, with links to the relevant notes and any remaining work.
+[[theseus]]

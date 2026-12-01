@@ -1,1 +1,1 @@
-С Codex периодически случаются проблемы, нужен restart with exponential backoff and jitter
+С Codex периодически случаются проблемы, нужен restart with exponential backoff and jitter. Пример - 117-я задача, *❌ Reconnecting... 1/5 \(stream disconnected before completion: Upstream stream closed before response.completed: WebSocket closed before terminal event: code=1006\)*

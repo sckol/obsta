@@ -23,13 +23,12 @@ RETRY_DELAY = 5
 
 
 def read_config(home):
-    path = home / 'config.toml'
+    path = home / assets.SETTINGS_FILE
     if not path.exists():
-        return [], {'subagent': 'codex'}
+        return [], None, {}
     with path.open('rb') as stream:
         value = tomllib.load(stream)
     vaults = value.get('vaults', [])
-    defaults = value.get('defaults', {})
     registered = value.get('registered', {})
     if not isinstance(registered, dict) or any(
             not isinstance(item, dict) or not isinstance(item.get('path'), str)
@@ -37,10 +36,23 @@ def read_config(home):
         raise ValueError('config.toml: each registered vault needs an absolute path')
     if not isinstance(vaults, list) or any(not isinstance(item, str) or not Path(item).is_absolute() for item in vaults):
         raise ValueError('config.toml: vaults must be an array of absolute paths')
-    if not isinstance(defaults, dict) or any(not isinstance(item, str) for item in defaults.values()):
-        raise ValueError('config.toml: defaults must be a table of strings')
     paths = [*vaults, *(item['path'] for item in registered.values())]
-    return list(dict.fromkeys(Path(path).resolve() for path in paths)), {'subagent': 'codex', **defaults}
+    roots = list(dict.fromkeys(Path(path).resolve() for path in paths))
+    setting_names = ('nickname', 'subagent')
+    if not set(value).intersection((*setting_names, 'theseus')):
+        defaults = value.get('defaults', {})
+        if not isinstance(defaults, dict) or any(not isinstance(item, str) for item in defaults.values()):
+            raise ValueError('config.toml: defaults must be a table of strings')
+        return roots, None, defaults
+    settings = {key: value[key] for key in setting_names if key in value}
+    if any(not isinstance(item, str) for item in settings.values()):
+        raise ValueError('config.toml: nickname and subagent must be strings')
+    roles = value.get('theseus', {})
+    if not isinstance(roles, dict) or any(not isinstance(item, str) for item in roles.values()):
+        raise ValueError('config.toml: theseus must be a table of strings')
+    settings.setdefault('subagent', 'codex')
+    settings.update((f'theseus.{key}', item) for key, item in roles.items())
+    return roots, settings, None
 
 
 @contextmanager
@@ -67,14 +79,14 @@ def prepare(home):
     for path in (codex / 'skills', home / 'shared'):
         path.mkdir(exist_ok=True)
     with locked(home / 'config.lock'):
-        config = home / 'config.toml'
+        config = home / assets.SETTINGS_FILE
         if not config.exists():
-            assets.replace(config, b'vaults = []\n\n[defaults]\nsubagent = "codex"\n')
+            assets.create(config, (assets.DATA / assets.SETTINGS_RESOURCE).read_bytes())
 
 
 def add(home, root):
     with locked(home / 'config.lock'):
-        roots, _ = read_config(home)
+        roots, _, _ = read_config(home)
         common = git_common(root)
         if root in roots:
             assets.install_templates(root)
@@ -89,8 +101,8 @@ def add(home, root):
                 raise ValueError(f'Vault shares a Git repository with {other}: {root}')
         assets.install_templates(root)
         icons.install_plugin(root, home)
-        config = home / 'config.toml'
-        # A separate TOML table per path lets registration preserve comments and defaults.
+        config = home / assets.SETTINGS_FILE
+        # Append a table per path to preserve comments and user settings.
         key = hashlib.sha256(os.fsencode(root)).hexdigest()
         entry = f'\n\n[registered.{key}]\npath = {json.dumps(str(root), ensure_ascii=False)}\n'
         assets.replace(config, config.read_bytes() + entry.encode())
@@ -138,7 +150,7 @@ class Supervisor:
 
     def sync(self, start_workers=True):
         with locked(self.home / 'config.lock'):
-            roots, _ = read_config(self.home)
+            roots, _, _ = read_config(self.home)
             for root, child in list(self.workers.items()):
                 code = child.poll()
                 if code is not None:
@@ -240,7 +252,7 @@ class Supervisor:
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--home', type=Path, default=Path(os.environ.get('OBSTA_HOME', '~/.obsta')))
+    parser.add_argument('--home', type=Path, default=assets.workspace_home())
     check = parser.add_mutually_exclusive_group()
     check.add_argument('--self-test', action='store_true')
     check.add_argument('--self-test-full', action='store_true')

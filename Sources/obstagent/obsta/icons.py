@@ -9,12 +9,23 @@ from tempfile import TemporaryDirectory
 
 from .assets import DATA, checked_folder, read_json, replace, update_json
 
-DEFAULT_ICONS = tuple(json.loads((DATA / 'obsta-icons.json').read_text(encoding='utf-8')))
+PACKAGED_PALETTE = DATA / 'obsta-icons.json'
+MODULE_PALETTE = Path('Sources/obstagent/obsta/data/obsta-icons.json')
+LEGACY_PALETTE = Path('Configs/obsta-icons.json')
+DEFAULT_ICONS = tuple(json.loads(PACKAGED_PALETTE.read_text(encoding='utf-8')))
 STATE_NAME = 'obsta-icon-state.json'
 
 
+def vault_palette(root):
+    for relative in (MODULE_PALETTE, LEGACY_PALETTE):
+        path = root / relative
+        if path.exists():
+            return path
+    return None
+
+
 def palette(root):
-    path = root / 'Configs/obsta-icons.json'
+    path = vault_palette(root) or PACKAGED_PALETTE
     try:
         icons = json.loads(path.read_text(encoding='utf-8'))
         if not isinstance(icons, list) or not icons or any(

@@ -21,7 +21,7 @@ BLOCK = "Sources/engine.md"
 PLAN = "Plans/refactor.md"
 CODE = "Sources/engine/engine.py"
 TEST = "Sources/engine/test_engine.py"
-OPEN_TICKET = '#KOL-102/1🍏 Refactor engine.\n*⏳ Processing…*\n#KOL-102/1🛑'
+OPEN_TICKET = '#KOL-102/1🍏 Refactor engine.\n*⏳ Processing…*\n#KOL-102/1🍎'
 OLD = "def transform(n):\n    cached = {}\n    cached[n] = abs(n)\n    return cached[n]\n"
 NEW = "def transform(n):\n    return abs(n)\n"
 COMMON = (

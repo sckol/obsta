@@ -14,4 +14,4 @@ The child returns the input unchanged.
 
 ## Actions
 #KOL-52🍏 Fix child behavior
-*⏳ Обрабатывается…* #KOL-52🛑
+*⏳ Обрабатывается…* #KOL-52🍎
